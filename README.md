@@ -10,7 +10,7 @@
 
 - **和风天气**：准备 API Key，在[控制台设置](https://dev.qweather.com/docs/configuration/api-host/)查看账号专属 API Host，只填域名，不加 `https://`。账号需具备城市查询、[7 天天气](https://dev.qweather.com/docs/api/weather/weather-daily-forecast/)和 [24 小时天气预报](https://dev.qweather.com/docs/api/weather/weather-hourly-forecast/)的访问权限。
 - **城市 ID**：在 [LocationList 城市列表](https://github.com/qwd/LocationList)中查找，也支持直接填写中文城市名。程序会查询城市名称，并显示在邮件标题和正文中。
-- **AI 服务**：准备 OpenAI 兼容接口的地址、API Key 和模型名。
+- **AI 服务**：准备支持 OpenAI Responses API 的接口地址、API Key 和模型名。
 - **邮箱**：开启 SMTP 服务，准备服务器地址、端口和授权码。
 
 ## 2. 设置 GitHub Secrets
@@ -23,7 +23,7 @@ Fork 或上传项目后，打开仓库 **Settings → Secrets and variables → 
 | `QWEATHER_HOST` | 和风天气账号专属 API 域名 |
 | `CITY` | 一个或多个城市 ID／中文城市名，用英文逗号分隔，例如 `101010100,101020100` |
 | `OPENAI_API_KEY` | AI 服务 API Key |
-| `OPENAI_BASE_URL` | 接口根地址，例如 `https://api.openai.com/v1`，不要加 `/chat/completions` |
+| `OPENAI_BASE_URL` | 接口根地址，例如 `https://api.openai.com/v1`，程序会自动加 `/responses` |
 | `OPENAI_MODEL` | 一个或多个可用模型名，用英文逗号分隔 |
 | `SMTP_HOST` | 邮箱 SMTP 地址，例如 `smtp.qq.com` |
 | `SMTP_PORT` | 邮箱 SMTP 端口，例如 `465` |
@@ -84,5 +84,5 @@ node index.js
 ## 常见问题
 
 - **天气获取失败**：检查 API Key、专属 API Host、城市 ID，以及账号的接口权限。
-- **所有模型均失败**：检查接口地址、Key 和模型权限，查看日志中的各模型错误。
+- **所有模型均失败**：检查接口地址、Key 和模型的 Responses API 支持情况。日志会显示各模型的错误原因和返回正文摘要（如有）。
 - **邮件连接超时**：检查 SMTP 地址、端口及运行环境到邮箱服务器的网络连通性；`465` 使用直接 TLS，其他端口按服务商要求设置。

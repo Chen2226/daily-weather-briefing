@@ -152,8 +152,9 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
   }
 
   for (const model of models) {
+    let responseBody;
     try {
-      const response = await fetch(`${baseUrl}/chat/completions`, {
+      const response = await fetch(`${baseUrl}/responses`, {
         method: 'POST',
         signal: AbortSignal.timeout(60_000),
         headers: {
@@ -162,23 +163,27 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
         },
         body: JSON.stringify({
           model,
-          messages: [
-            { role: 'system', content: '你是一个擅长编写精美 HTML 邮件的气象生活顾问。只输出纯净的 HTML 代码片段，不要包含 markdown 代码块标记。' },
-            { role: 'user', content: prompt }
-          ],
-          temperature: 0.6
+          instructions: '你是一个擅长编写精美 HTML 邮件的气象生活顾问。只输出纯净的 HTML 代码片段，不要包含 markdown 代码块标记。',
+          input: prompt,
+          store: false
         })
       });
 
+      responseBody = await response.text();
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
 
-      const result = await response.json();
-      const content = result.choices?.[0]?.message?.content;
-      if (typeof content !== 'string') {
-        throw new Error('模型未返回文本内容');
+      const result = JSON.parse(responseBody);
+      if (result?.status && result.status !== 'completed') {
+        throw new Error(`模型响应状态: ${result.status}`);
       }
+      const content = (result?.output ?? [])
+        .filter(item => item.type === 'message')
+        .flatMap(item => item.content)
+        .filter(part => part?.type === 'output_text' && typeof part.text === 'string')
+        .map(part => part.text)
+        .join('');
       // 清理可能残留的 ```html 标记
       const html = content.trim().replace(/^```html\s*/i, '').replace(/```$/i, '').trim();
       if (!html) {
@@ -186,7 +191,11 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
       }
       return html;
     } catch (err) {
-      console.warn(`⚠️ 模型 ${model} 调用失败: ${err.message}`);
+      const message = OPENAI_API_KEY ? err.message.replaceAll(OPENAI_API_KEY, '[已隐藏]') : err.message;
+      const body = OPENAI_API_KEY ? responseBody?.replaceAll(OPENAI_API_KEY, '[已隐藏]') : responseBody;
+      const details = body === undefined ? '' :
+        `，响应正文: ${JSON.stringify(body.slice(0, 2000))}${body.length > 2000 ? '（已截断）' : ''}`;
+      console.warn(`⚠️ 模型 ${model} 调用失败: ${message}${details}`);
     }
   }
   throw new Error(`所有 AI 模型均调用失败: ${models.join(', ')}`);
