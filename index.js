@@ -165,6 +165,7 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
           model,
           instructions: '你是一个擅长编写精美 HTML 邮件的气象生活顾问。只输出纯净的 HTML 代码片段，不要包含 markdown 代码块标记。',
           input: prompt,
+          max_output_tokens: 16_384,
           store: false
         })
       });
@@ -176,6 +177,8 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
 
       const result = JSON.parse(responseBody);
       if (result?.status && result.status !== 'completed') {
+        const { id, max_output_tokens, incomplete_details, error, usage } = result;
+        responseBody = JSON.stringify({ id, max_output_tokens, incomplete_details, error, usage });
         throw new Error(`模型响应状态: ${result.status}`);
       }
       const content = (result?.output ?? [])
