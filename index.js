@@ -1,4 +1,8 @@
 import nodemailer from 'nodemailer';
+import { Agent } from 'undici';
+
+// AI 请求的总时限由 AbortSignal 控制，避免默认的 5 分钟响应超时提前中止。
+const aiDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 // 1. 读取环境变量配置
 const {
@@ -156,7 +160,8 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
     try {
       const response = await fetch(`${baseUrl}/responses`, {
         method: 'POST',
-        signal: AbortSignal.timeout(60_000),
+        dispatcher: aiDispatcher,
+        signal: AbortSignal.timeout(600_000),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${OPENAI_API_KEY}`
