@@ -10,7 +10,7 @@
 
 - **和风天气**：准备 API Key，在[控制台设置](https://dev.qweather.com/docs/configuration/api-host/)查看账号专属 API Host，只填域名，不加 `https://`。账号需具备城市查询、[7 天天气](https://dev.qweather.com/docs/api/weather/weather-daily-forecast/)和 [24 小时天气预报](https://dev.qweather.com/docs/api/weather/weather-hourly-forecast/)的访问权限。
 - **城市 ID**：在 [LocationList 城市列表](https://github.com/qwd/LocationList)中查找，也支持直接填写中文城市名。程序会查询城市名称，并显示在邮件标题和正文中。
-- **AI 服务**：准备支持 OpenAI Responses API 的接口地址、API Key 和模型名。
+- **AI 服务**：准备支持 OpenAI Responses API 流式输出（SSE）的接口地址、API Key 和模型名。
 - **邮箱**：开启 SMTP 服务，准备服务器地址、端口和授权码。
 
 ## 2. 设置 GitHub Secrets

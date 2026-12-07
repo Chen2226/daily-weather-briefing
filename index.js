@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { Agent } from 'undici';
+import { EventSourceParserStream } from 'eventsource-parser/stream';
 
 // AI 请求的总时限由 AbortSignal 控制，避免默认的 5 分钟响应超时提前中止。
 const aiDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
@@ -163,6 +164,7 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
         dispatcher: aiDispatcher,
         signal: AbortSignal.timeout(600_000),
         headers: {
+          'Accept': 'text/event-stream',
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${OPENAI_API_KEY}`
         },
@@ -171,27 +173,63 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
           instructions: '你是一个擅长编写精美 HTML 邮件的气象生活顾问。只输出纯净的 HTML 代码片段，不要包含 markdown 代码块标记。',
           input: prompt,
           max_output_tokens: 16_384,
+          stream: true,
           store: false
         })
       });
 
-      responseBody = await response.text();
       if (!response.ok) {
+        responseBody = await response.text();
         throw new Error(`HTTP ${response.status}`);
       }
 
-      const result = JSON.parse(responseBody);
-      if (result?.status && result.status !== 'completed') {
+      const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+      if (contentType !== 'text/event-stream' || !response.body) {
+        responseBody = await response.text();
+        throw new Error('AI 接口未返回 SSE 流');
+      }
+
+      let deltas = '';
+      let terminalEvent;
+      const events = response.body
+        .pipeThrough(new TextDecoderStream())
+        .pipeThrough(new EventSourceParserStream());
+      for await (const { event: eventName, data } of events) {
+        if (data === '[DONE]') break;
+
+        responseBody = data;
+        const event = JSON.parse(data);
+        const type = event.type ?? eventName;
+        if (type === 'error') {
+          throw new Error('AI 流返回错误');
+        }
+        responseBody = undefined;
+
+        if (type === 'response.output_text.delta' && typeof event.delta === 'string') {
+          deltas += event.delta;
+        }
+        if (['response.completed', 'response.incomplete', 'response.failed'].includes(type)) {
+          terminalEvent = { type, result: event.response ?? {} };
+          break;
+        }
+      }
+
+      if (!terminalEvent) {
+        throw new Error('AI 流结束前未收到 response.completed');
+      }
+      const { type, result } = terminalEvent;
+      const status = result.status ?? type.slice('response.'.length);
+      if (type !== 'response.completed' || status !== 'completed') {
         const { id, max_output_tokens, incomplete_details, error, usage } = result;
         responseBody = JSON.stringify({ id, max_output_tokens, incomplete_details, error, usage });
-        throw new Error(`模型响应状态: ${result.status}`);
+        throw new Error(`模型响应状态: ${status}`);
       }
-      const content = (result?.output ?? [])
+      const content = (result.output ?? [])
         .filter(item => item.type === 'message')
         .flatMap(item => item.content)
         .filter(part => part?.type === 'output_text' && typeof part.text === 'string')
         .map(part => part.text)
-        .join('');
+        .join('') || deltas;
       // 清理可能残留的 ```html 标记
       const html = content.trim().replace(/^```html\s*/i, '').replace(/```$/i, '').trim();
       if (!html) {
