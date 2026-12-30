@@ -156,9 +156,11 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
     throw new Error('OPENAI_MODEL 至少需要配置一个模型');
   }
 
+  const maxAttemptsPerModel = 4; // 首次请求失败后重试 3 次
   for (const model of models) {
-    let responseBody;
-    try {
+    for (let attempt = 1; attempt <= maxAttemptsPerModel; attempt += 1) {
+      let responseBody;
+      try {
       const response = await fetch(`${baseUrl}/responses`, {
         method: 'POST',
         dispatcher: aiDispatcher,
@@ -236,12 +238,13 @@ ${hourlyText || '暂无逐小时数据，无法判断具体降雨时段'}
         throw new Error('模型返回内容为空');
       }
       return html;
-    } catch (err) {
-      const message = OPENAI_API_KEY ? err.message.replaceAll(OPENAI_API_KEY, '[已隐藏]') : err.message;
-      const body = OPENAI_API_KEY ? responseBody?.replaceAll(OPENAI_API_KEY, '[已隐藏]') : responseBody;
-      const details = body === undefined ? '' :
-        `，响应正文: ${JSON.stringify(body.slice(0, 2000))}${body.length > 2000 ? '（已截断）' : ''}`;
-      console.warn(`⚠️ 模型 ${model} 调用失败: ${message}${details}`);
+      } catch (err) {
+        const message = OPENAI_API_KEY ? err.message.replaceAll(OPENAI_API_KEY, '[已隐藏]') : err.message;
+        const body = OPENAI_API_KEY ? responseBody?.replaceAll(OPENAI_API_KEY, '[已隐藏]') : responseBody;
+        const details = body === undefined ? '' :
+          `，响应正文: ${JSON.stringify(body.slice(0, 2000))}${body.length > 2000 ? '（已截断）' : ''}`;
+        console.warn(`⚠️ 模型 ${model} 第 ${attempt}/${maxAttemptsPerModel} 次调用失败: ${message}${details}`);
+      }
     }
   }
   throw new Error(`所有 AI 模型均调用失败: ${models.join(', ')}`);
